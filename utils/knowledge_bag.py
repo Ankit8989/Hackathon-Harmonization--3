@@ -1,5 +1,7 @@
 """
-Self-updating knowledge bag for schema changes and learned mappings.
+Self-updating knowledge bag for schema changes, learned mappings,
+and AI-driven insights. The knowledge bag is the system's long-term memory
+that improves with every pipeline run.
 """
 
 from __future__ import annotations
@@ -16,9 +18,19 @@ def load_knowledge_bag(path: Path) -> Dict[str, Any]:
     if path.exists():
         with open(path, "r", encoding="utf-8") as f:
             data = yaml.safe_load(f) or {}
+        # Ensure all expected keys exist (backward compatibility)
+        defaults = _default_knowledge_bag()
+        for key, value in defaults.items():
+            if key not in data:
+                data[key] = value
         return data
+    return _default_knowledge_bag()
+
+
+def _default_knowledge_bag() -> Dict[str, Any]:
+    """Return the default structure for a new knowledge bag."""
     return {
-        "version": "1.0",
+        "version": "2.0",
         "last_updated": None,
         "datasets": {},
         "schema_diffs": [],
@@ -26,6 +38,12 @@ def load_knowledge_bag(path: Path) -> Dict[str, Any]:
         "level_suggestions": [],
         "imputation_overrides": [],
         "learned_format_fixes": [],
+        # NEW AI-driven fields
+        "ai_insights": [],          # Post-run AI reflections and supervisor insights
+        "ai_quality_rules": [],     # AI-discovered validation rules
+        "ai_context_briefs": [],    # Pre-run synthesized context briefs
+        "run_history": [],          # Summary of each pipeline run
+        "ai_generated_schemas": [], # History of AI-generated schemas
     }
 
 
@@ -163,6 +181,105 @@ def _build_learned_mappings(
             "timestamp": datetime.utcnow().isoformat()
         })
     return learned
+
+
+def store_ai_context_brief(
+    knowledge_bag: Dict[str, Any],
+    context_brief: Dict[str, Any],
+    task: str = "harmonization",
+) -> Dict[str, Any]:
+    """Store an AI-synthesized context brief for audit trail."""
+    knowledge_bag.setdefault("ai_context_briefs", [])
+    knowledge_bag["ai_context_briefs"].append({
+        "task": task,
+        "brief": context_brief.get("context_brief", ""),
+        "relevant_mappings_count": len(context_brief.get("relevant_mappings", [])),
+        "known_pitfalls_count": len(context_brief.get("known_pitfalls", [])),
+        "timestamp": datetime.utcnow().isoformat(),
+    })
+    # Keep only the last 20 briefs
+    knowledge_bag["ai_context_briefs"] = knowledge_bag["ai_context_briefs"][-20:]
+    return knowledge_bag
+
+
+def store_run_history(
+    knowledge_bag: Dict[str, Any],
+    pipeline_id: str,
+    input_file: str,
+    quality_score: float,
+    success: bool,
+    issues_count: int,
+    ai_assessment: str = "",
+) -> Dict[str, Any]:
+    """Store a pipeline run summary for trend analysis."""
+    knowledge_bag.setdefault("run_history", [])
+    knowledge_bag["run_history"].append({
+        "pipeline_id": pipeline_id,
+        "input_file": input_file,
+        "quality_score": quality_score,
+        "success": success,
+        "issues_count": issues_count,
+        "ai_assessment": ai_assessment,
+        "timestamp": datetime.utcnow().isoformat(),
+    })
+    # Keep last 50 runs
+    knowledge_bag["run_history"] = knowledge_bag["run_history"][-50:]
+    return knowledge_bag
+
+
+def store_ai_generated_schema(
+    knowledge_bag: Dict[str, Any],
+    schema: Dict[str, Any],
+    source: str = "ai_generated",
+) -> Dict[str, Any]:
+    """Store an AI-generated schema for reference."""
+    knowledge_bag.setdefault("ai_generated_schemas", [])
+    knowledge_bag["ai_generated_schemas"].append({
+        "source": source,
+        "column_count": len(schema.get("columns", [])),
+        "schema_name": schema.get("schema_name", "unknown"),
+        "timestamp": datetime.utcnow().isoformat(),
+    })
+    # Keep last 10
+    knowledge_bag["ai_generated_schemas"] = knowledge_bag["ai_generated_schemas"][-10:]
+    return knowledge_bag
+
+
+def get_knowledge_bag_summary(knowledge_bag: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Generate a compact summary of the knowledge bag for display or LLM context.
+    This is a fast, non-AI summary (no API call needed).
+    """
+    kb = knowledge_bag or {}
+    datasets = kb.get("datasets") or {}
+    mappings = kb.get("learned_mappings") or []
+    insights = kb.get("ai_insights") or []
+    run_history = kb.get("run_history") or []
+
+    # Compute trends
+    recent_runs = run_history[-10:]
+    avg_quality = (
+        sum(r.get("quality_score", 0) for r in recent_runs) / len(recent_runs)
+        if recent_runs else 0
+    )
+    success_rate = (
+        sum(1 for r in recent_runs if r.get("success")) / len(recent_runs) * 100
+        if recent_runs else 0
+    )
+
+    return {
+        "total_datasets_seen": len(datasets),
+        "total_learned_mappings": len(mappings),
+        "high_confidence_mappings": sum(1 for m in mappings if (m.get("confidence") or 0) >= 0.9),
+        "total_format_fixes": len(kb.get("learned_format_fixes") or []),
+        "total_ai_insights": len(insights),
+        "total_runs": len(run_history),
+        "recent_avg_quality": round(avg_quality, 1),
+        "recent_success_rate": round(success_rate, 1),
+        "latest_ai_assessment": insights[-1].get("assessment", "N/A") if insights else "N/A",
+        "ai_quality_rules_count": len(kb.get("ai_quality_rules") or []),
+        "version": kb.get("version", "1.0"),
+    }
 
 
 def _build_level_suggestions(

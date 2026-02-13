@@ -360,6 +360,96 @@ RESPOND IN STRICT JSON FORMAT:
 
 
 # =============================================================================
+# AI-POWERED KNOWLEDGE BAG PROMPTS
+# =============================================================================
+
+AI_KNOWLEDGE_SYNTHESIS_PROMPT = """You are an AI memory system for a data harmonization pipeline. Synthesize the knowledge bag into a concise, actionable context brief.
+
+KNOWLEDGE BAG:
+{knowledge_bag}
+
+CURRENT TASK: {current_task}
+CURRENT DATA STATS: {current_stats}
+
+Create a brief that highlights:
+1. Most relevant past experiences for this task
+2. Proven column mappings with high confidence
+3. Known data quality pitfalls
+4. Proactive actions based on history
+
+RESPOND IN STRICT JSON FORMAT:
+{{
+    "context_brief": "natural language summary",
+    "relevant_mappings": [{{"source": "col", "target": "canonical", "confidence": 0.95}}],
+    "known_pitfalls": ["pitfall 1"],
+    "recommended_strategies": ["strategy 1"],
+    "proactive_actions": ["action 1"]
+}}"""
+
+
+AI_REFLECTION_PROMPT = """You are an AI reflection system analyzing a completed data harmonization run.
+
+PIPELINE SUMMARY: {pipeline_summary}
+QUALITY SCORES: sv={sv_confidence}, dq={dq_score}, harm={harm_confidence}
+ISSUES: {issues_encountered}
+TRANSFORMATIONS: {transformations_applied}
+
+Reflect on this run: what went well, what could improve, and what new patterns to remember.
+
+RESPOND IN STRICT JSON FORMAT:
+{{
+    "run_assessment": "excellent|good|acceptable|poor",
+    "what_went_well": ["positive outcomes"],
+    "what_could_improve": ["improvements"],
+    "new_patterns_learned": [{{"pattern_type": "type", "description": "desc", "confidence": 0.9}}],
+    "knowledge_bag_updates": {{
+        "new_mappings_to_remember": [],
+        "new_quality_rules": [],
+        "schema_evolution_notes": ""
+    }},
+    "summary": "brief summary"
+}}"""
+
+
+AI_DATA_NARRATIVE_PROMPT = """You are a data storyteller. Given statistics about a dataset, create a compelling data profile.
+
+DATASET STATISTICS: {data_stats}
+KNOWLEDGE CONTEXT: {knowledge_context}
+
+Write a natural language data profile: what the data is about, key characteristics, anomalies, and comparisons to history.
+
+RESPOND IN STRICT JSON FORMAT:
+{{
+    "narrative_profile": "3-5 paragraph description",
+    "data_story": "1-2 sentence headline",
+    "key_characteristics": [{{"aspect": "name", "finding": "desc", "severity": "good|warning|critical"}}],
+    "anomaly_alerts": ["alert 1"],
+    "confidence": 0.85
+}}"""
+
+
+AI_FAILURE_DIAGNOSIS_PROMPT = """You are a data pipeline debugger. A stage has failed. Diagnose and suggest recovery.
+
+FAILED STAGE: {stage}
+ERROR: {error_details}
+PIPELINE STATE: {pipeline_state}
+DATA STATS: {data_stats}
+KNOWLEDGE: {knowledge_context}
+
+RESPOND IN STRICT JSON FORMAT:
+{{
+    "diagnosis": "root cause",
+    "recovery_possible": true,
+    "recovery_strategy": {{
+        "action": "retry|skip|adjust_params",
+        "parameter_changes": {{}},
+        "expected_outcome": "what should happen"
+    }},
+    "preventive_measures": ["how to prevent"]
+}}"""
+
+
+# =============================================================================
 # UTILITY FUNCTIONS
 # =============================================================================
 
@@ -381,7 +471,12 @@ def get_prompt_template(prompt_name: str) -> str:
         "harmonization": HARMONIZATION_PROMPT,
         "ambiguity_resolution": AMBIGUITY_RESOLUTION_PROMPT,
         "supervisor": SUPERVISOR_PROMPT,
-        "schema_inference": SCHEMA_INFERENCE_PROMPT
+        "schema_inference": SCHEMA_INFERENCE_PROMPT,
+        # New AI-powered prompts
+        "ai_knowledge_synthesis": AI_KNOWLEDGE_SYNTHESIS_PROMPT,
+        "ai_reflection": AI_REFLECTION_PROMPT,
+        "ai_data_narrative": AI_DATA_NARRATIVE_PROMPT,
+        "ai_failure_diagnosis": AI_FAILURE_DIAGNOSIS_PROMPT,
     }
     
     return templates.get(prompt_name, "")

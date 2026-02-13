@@ -44,45 +44,51 @@ The **Agentic AI Data Harmonization System** is an end-to-end intelligent pipeli
 ## 🏗️ Architecture
 
 ```
-┌─────────────────────────────────────────────────────────────────────┐
-│                    SUPERVISOR ORCHESTRATOR AGENT                     │
-│                  (Controls Flow, Go/No-Go Decisions)                 │
-└────────────────────────────────┬────────────────────────────────────┘
-                                 │
-         ┌───────────────────────┼───────────────────────┐
-         │                       │                       │
-         ▼                       ▼                       ▼
-┌─────────────────┐   ┌─────────────────┐   ┌─────────────────┐
-│   STRUCTURAL    │   │   DATA QUALITY  │   │ HARMONIZATION   │
-│   VALIDATION    │   │     AGENT       │   │     AGENT       │
-│     AGENT       │   │                 │   │                 │
-└────────┬────────┘   └────────┬────────┘   └────────┬────────┘
+┌─────────────────────────────────────────────────────────────────────────┐
+│                     SUPERVISOR ORCHESTRATOR AGENT                        │
+│         (AI-Powered Decisions, Knowledge Synthesis, Reflection)          │
+└───────────────────────────────┬─────────────────────────────────────────┘
+                                │
+    ┌───────────────────────────┼───────────────────────────┐
+    │                           │                           │
+    ▼                           ▼                           ▼
+┌──────────────────┐  ┌──────────────────┐  ┌──────────────────┐
+│   STRUCTURAL     │  │   DATA QUALITY   │  │  HARMONIZATION   │
+│   VALIDATION     │  │     AGENT        │  │     AGENT        │
+│     AGENT        │  │                  │  │                  │
+│ + Vector Memory  │  │ + Agentic Loop   │  │ + AI Options     │
+└────────┬─────────┘  └────────┬─────────┘  └────────┬─────────┘
          │                     │                     │
          └─────────────────────┼─────────────────────┘
                                │
-                               ▼
-                    ┌─────────────────────┐
-                    │  LLM REASONING      │
-                    │     AGENT           │
-                    │  (Shared Utility)   │
-                    └─────────────────────┘
-                               │
-                               ▼
-                    ┌─────────────────────┐
-                    │   Azure OpenAI      │
-                    │    GPT-5.2-chat     │
-                    └─────────────────────┘
+                ┌──────────────┼──────────────┐
+                │              │              │
+                ▼              ▼              ▼
+     ┌──────────────┐ ┌──────────────┐ ┌──────────────────┐
+     │ LLM REASONING│ │ VECTOR       │ │ KNOWLEDGE BAG    │
+     │    AGENT     │ │ MEMORY       │ │ (Self-Learning   │
+     │ (12+ AI      │ │ (FAISS       │ │  AI Insights,    │
+     │  capabilities│ │  Semantic    │ │  Run History,    │
+     │  incl. code  │ │  Search)    │ │  Patterns)       │
+     │  generation) │ │              │ │                  │
+     └──────┬───────┘ └──────────────┘ └──────────────────┘
+            │
+            ▼
+  ┌──────────────────┐
+  │   Azure OpenAI   │
+  │   GPT-5.2-chat   │
+  └──────────────────┘
 ```
 
 ### Agents
 
-| Agent | Responsibility |
-|-------|---------------|
-| **SupervisorOrchestratorAgent** | Controls pipeline flow, makes go/no-go decisions, aggregates results |
-| **StructuralValidationAgent** | Validates columns against master schema, detects drift |
-| **DataQualityAgent** | Performs quality checks, outlier detection, business rule validation |
-| **HarmonizationAgent** | Applies transformations, normalizes scales, standardizes values |
-| **LLMReasoningAgent** | Shared utility for intelligent inference and ambiguity resolution |
+| Agent | Responsibility | AI Integration |
+|-------|---------------|----------------|
+| **SupervisorOrchestratorAgent** | Controls pipeline flow, makes go/no-go decisions, aggregates results | AI-powered decisions, knowledge synthesis, post-run reflection, failure diagnosis |
+| **StructuralValidationAgent** | Validates columns against master schema, detects drift | Vector memory semantic matching + LLM inference + auto-learning |
+| **DataQualityAgent** | Performs quality checks, outlier detection, business rule validation | LLM anomaly explanation, agentic code cleaning loop |
+| **HarmonizationAgent** | Applies transformations, normalizes scales, standardizes values | LLM transformation suggestions, AI harmonization options |
+| **LLMReasoningAgent** | Shared utility with 12+ AI capabilities | Column mapping, anomaly explanation, code generation, schema validation, knowledge synthesis, data narration, failure diagnosis, supporting file generation, reflection |
 
 ---
 
@@ -107,9 +113,20 @@ The **Agentic AI Data Harmonization System** is an end-to-end intelligent pipeli
 - 🔄 `harmonization_report.json` - Transformation details
 - 📑 `final_audit.html` - Interactive HTML audit report
 
+### AI-Powered Capabilities (NEW)
+
+- 🧠 **AI Supervisor Decisions**: LLM-powered go/no-go decisions using knowledge bag history instead of static rules
+- 🔄 **AI Post-Run Reflection**: After every run, AI analyzes what worked, extracts patterns, and updates the knowledge bag
+- 📋 **AI Supporting File Generation**: LLM generates master schemas, mapping tables, and validation rules from raw data + knowledge bag
+- 📊 **AI Knowledge Synthesis**: Before each run, AI creates a context brief from the knowledge bag for all agents
+- 📝 **AI Data Narrator**: Natural language data profiles explaining what your data is, its quality, and anomalies
+- 🩺 **AI Failure Diagnosis**: When the pipeline fails, AI diagnoses the root cause and suggests recovery
+- 🔗 **Vector Memory Integration**: FAISS-powered semantic column matching in the main pipeline (not just stretch goal)
+- 📚 **Self-Learning Knowledge Bag v2.0**: Now stores AI insights, run history, quality rules, and context briefs
+
 ### Stretch Goals (Implemented)
 
-- 🧠 **Vector Memory (FAISS)**: Schema history for auto-learning
+- 🧠 **Vector Memory (FAISS)**: Schema history for auto-learning (now integrated into main flow)
 - 📱 **Streamlit UI**: Modern web interface for demo
 
 ---
@@ -495,6 +512,116 @@ Interactive HTML report containing:
 
 ---
 
+## 🧠 AI-Driven Architecture Deep Dive
+
+### How AI Permeates Every Stage
+
+The system is designed so that **every pipeline stage** is AI-enhanced via the knowledge bag and LLM reasoning:
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│  BEFORE PIPELINE: AI Knowledge Synthesis                        │
+│  • AI reads knowledge bag (past runs, patterns, mappings)       │
+│  • Generates context brief for all downstream agents            │
+│  • Identifies relevant past datasets and known pitfalls         │
+└─────────────────────────┬───────────────────────────────────────┘
+                          ▼
+┌─────────────────────────────────────────────────────────────────┐
+│  STAGE 1: Structural Validation                                  │
+│  • Vector memory (FAISS) suggests mappings from past runs       │
+│  • Rule-based matching for exact matches                        │
+│  • LLM inference for ambiguous columns                          │
+│  • 3-way merge: rule-based > vector memory > LLM               │
+│  • Auto-learns: stores successful mappings in vector memory     │
+└─────────────────────────┬───────────────────────────────────────┘
+                          ▼
+┌─────────────────────────────────────────────────────────────────┐
+│  DECISION POINT: AI Supervisor                                   │
+│  • LLM evaluates results + knowledge bag history                │
+│  • Considers past dataset patterns and common issues            │
+│  • Makes proceed/retry/abort decision with AI reasoning         │
+│  • Stores new insight in knowledge bag                          │
+└─────────────────────────┬───────────────────────────────────────┘
+                          ▼
+┌─────────────────────────────────────────────────────────────────┐
+│  STAGE 2: Data Quality (+ Agentic Cleaning Loop)                │
+│  • Statistical analysis + LLM anomaly explanation               │
+│  • Agentic loop: LLM generates code → execute → re-evaluate    │
+│  • Learns format fixes (e.g., date separators) for reuse       │
+│  • Knowledge bag provides learned imputation strategies         │
+└─────────────────────────┬───────────────────────────────────────┘
+                          ▼
+┌─────────────────────────────────────────────────────────────────┐
+│  STAGE 3: Harmonization                                          │
+│  • AI suggests harmonization options from knowledge bag         │
+│  • LLM-driven transformation suggestions                       │
+│  • Applies learned format fixes from past runs                  │
+└─────────────────────────┬───────────────────────────────────────┘
+                          ▼
+┌─────────────────────────────────────────────────────────────────┐
+│  AFTER PIPELINE: AI Reflection                                   │
+│  • AI reviews what went well / what could improve               │
+│  • Extracts new patterns for future datasets                    │
+│  • Updates knowledge bag with new mappings & quality rules      │
+│  • Stores run assessment and summary                            │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+### Knowledge Bag v2.0 — The System's Memory
+
+The knowledge bag (`metadata/knowledge_bag.yaml`) is a self-updating memory that grows smarter with every run:
+
+| Field | Description | AI-Driven? |
+|-------|-------------|-----------|
+| `datasets` | History of all datasets processed | No (auto) |
+| `learned_mappings` | Column mappings that worked (from runs + AI reflection) | Yes |
+| `schema_diffs` | Schema differences between datasets | No (auto) |
+| `learned_format_fixes` | Format fixes (e.g., date separators) learned by AI | Yes |
+| `imputation_overrides` | Approved imputation strategies per column | Yes |
+| `ai_insights` | Post-run AI reflections and supervisor insights | Yes |
+| `ai_quality_rules` | Validation rules discovered by AI | Yes |
+| `ai_context_briefs` | Pre-run context briefs generated by AI | Yes |
+| `run_history` | Summary of all pipeline runs (trend analysis) | No (auto) |
+
+### AI Supporting File Generation
+
+Instead of manually creating master schemas, mapping tables, and validation rules, the system can **auto-generate all supporting files using AI**:
+
+```python
+from utils.ai_file_generator import ai_generate_all_supporting_files
+
+# AI generates everything from raw data + knowledge bag
+files = ai_generate_all_supporting_files(df)
+# files = {"master_schema": Path, "mapping_table": Path, "validation_rules": Path}
+```
+
+The AI considers:
+- Raw data value distributions (sent as statistics, never raw rows)
+- Knowledge bag patterns from past runs
+- Existing schemas/mappings (if upgrading)
+
+### LLM Capabilities (12+)
+
+| # | Capability | When Used |
+|---|-----------|-----------|
+| 1 | Column mapping inference | Ambiguous column matching |
+| 2 | Anomaly explanation | Data quality issues |
+| 3 | Ambiguity resolution | Multiple candidate targets |
+| 4 | Data quality analysis | Comprehensive quality review |
+| 5 | Schema inference | Unknown columns |
+| 6 | Transformation suggestion | Complex type conversions |
+| 7 | Agentic code generation | Data cleaning loop |
+| 8 | **AI supervisor decision** | Go/no-go with knowledge context |
+| 9 | **AI post-run reflection** | Extract learnings after each run |
+| 10 | **AI master schema generation** | Generate schema from data |
+| 11 | **AI mapping table generation** | Generate value mappings from data |
+| 12 | **AI validation rule generation** | Generate rules from data patterns |
+| 13 | **AI knowledge synthesis** | Pre-run context brief |
+| 14 | **AI data narrator** | Natural language data profiles |
+| 15 | **AI failure diagnosis** | Root cause analysis + recovery |
+
+---
+
 ## 🎯 Stretch Goals
 
 ### Vector Memory (FAISS)
@@ -598,7 +725,10 @@ Hackathon/
 │   ├── logger.py
 │   ├── file_handlers.py
 │   ├── report_generator.py
-│   └── vector_memory.py       # FAISS integration
+│   ├── knowledge_bag.py       # Self-learning knowledge bag v2.0
+│   ├── agentic_loop.py        # LLM-driven data cleaning loop
+│   ├── ai_file_generator.py   # AI-driven supporting file generation (NEW)
+│   └── vector_memory.py       # FAISS semantic search integration
 │
 ├── metadata/                  # Schema and mappings
 │   ├── master_schema.yaml

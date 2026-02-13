@@ -13,6 +13,7 @@ import numpy as np
 from agents.base_agent import BaseAgent
 from agents.llm_reasoning_agent import get_llm_reasoning_agent
 from config import STRUCTURAL_VALIDATION_CONFIG
+from utils.vector_memory import get_vector_memory, get_auto_learning_mapper
 from models.schemas import (
     AgentResponse,
     ColumnMapping,
@@ -96,6 +97,9 @@ RESPOND IN STRICT JSON FORMAT:
             max_retries=STRUCTURAL_VALIDATION_CONFIG.max_retries
         )
         self.llm_agent = get_llm_reasoning_agent()
+        # Vector memory for semantic similarity-based column matching
+        self.vector_memory = get_vector_memory()
+        self.auto_learner = get_auto_learning_mapper()
     
     def get_prompt_template(self) -> str:
         """Get the agent's prompt template"""
@@ -128,26 +132,33 @@ RESPOND IN STRICT JSON FORMAT:
             )
             source_schema = self._extract_source_schema(df, metadata)
             
-            # Step 2: Perform rule-based matching first
+            # Step 2: Vector memory — check if we've seen similar columns before
+            self.add_audit_entry(
+                action="Checking vector memory for similar column mappings",
+                status=ProcessingStatus.IN_PROGRESS
+            )
+            vector_suggestions = self._vector_memory_suggestions(source_schema)
+
+            # Step 3: Perform rule-based matching first
             self.add_audit_entry(
                 action="Performing rule-based column matching",
                 status=ProcessingStatus.IN_PROGRESS
             )
             rule_based_mappings = self._rule_based_matching(source_schema, master_schema)
             
-            # Step 3: Use LLM for unmapped and ambiguous columns
+            # Step 4: Use LLM for unmapped and ambiguous columns
             self.add_audit_entry(
                 action="Using LLM for intelligent mapping inference",
                 status=ProcessingStatus.IN_PROGRESS
             )
             llm_result = self._llm_enhanced_validation(source_schema, master_schema)
             
-            # Step 4: Merge and reconcile mappings
+            # Step 5: Merge and reconcile mappings (rule-based + vector memory + LLM)
             self.add_audit_entry(
-                action="Merging rule-based and LLM mappings",
+                action="Merging rule-based, vector memory, and LLM mappings",
                 status=ProcessingStatus.IN_PROGRESS
             )
-            final_mappings = self._merge_mappings(rule_based_mappings, llm_result)
+            final_mappings = self._merge_mappings(rule_based_mappings, llm_result, vector_suggestions)
             
             # Step 5: Calculate schema drift
             schema_drift = self._calculate_schema_drift(
@@ -164,6 +175,9 @@ RESPOND IN STRICT JSON FORMAT:
                 llm_result
             )
             
+            # Step 7: Learn from this run — store successful mappings in vector memory
+            self._learn_from_mappings(final_mappings)
+
             # Determine success
             success = validation_result.is_valid or schema_drift.drift_severity != "blocking"
             confidence = validation_result.confidence_score
@@ -461,21 +475,81 @@ Return JSON with format:
                 return True
         return False
     
+    def _vector_memory_suggestions(
+        self,
+        source_schema: Dict[str, Any],
+    ) -> Dict[str, Dict[str, Any]]:
+        """
+        Check vector memory for similar column mappings from past runs.
+        Returns a dict of source_column -> suggestion.
+        """
+        suggestions: Dict[str, Dict[str, Any]] = {}
+        try:
+            source_cols = [
+                {"name": c.get("name", ""), "data_type": c.get("inferred_type")}
+                for c in source_schema.get("columns", [])
+            ]
+            suggestions = self.auto_learner.suggest_mappings(source_cols)
+            found = sum(1 for v in suggestions.values() if v is not None)
+            self.logger.info(f"Vector memory: found {found} suggestions for {len(source_cols)} columns")
+            self.add_audit_entry(
+                action=f"Vector memory found {found} similar column mappings",
+                status=ProcessingStatus.COMPLETED,
+                confidence_score=0.85 if found > 0 else 0.0,
+            )
+        except Exception as e:
+            self.logger.warning(f"Vector memory lookup failed (non-blocking): {e}")
+        return suggestions
+
+    def _learn_from_mappings(self, final_mappings: List[ColumnMapping]) -> None:
+        """
+        Store successful high-confidence mappings in vector memory
+        so future runs can benefit from semantic similarity search.
+        """
+        try:
+            batch = []
+            for m in final_mappings:
+                if m.confidence >= 0.8 and m.target_column != "UNMAPPED":
+                    batch.append({
+                        "source_column": m.source_column,
+                        "target_column": m.target_column,
+                        "confidence": m.confidence,
+                        "context": {"data_type": "inferred"},
+                    })
+            if batch:
+                count = self.auto_learner.learn_from_mappings(batch)
+                self.logger.info(f"Stored {count} mappings in vector memory for future runs")
+                self.add_audit_entry(
+                    action=f"Stored {count} mappings in vector memory",
+                    status=ProcessingStatus.COMPLETED,
+                )
+        except Exception as e:
+            self.logger.warning(f"Vector memory learning failed (non-blocking): {e}")
+
     def _merge_mappings(
         self,
         rule_based: List[ColumnMapping],
-        llm_result: Dict[str, Any]
+        llm_result: Dict[str, Any],
+        vector_suggestions: Optional[Dict[str, Dict[str, Any]]] = None,
     ) -> List[ColumnMapping]:
         """
-        Merge rule-based and LLM mappings, preferring higher confidence.
+        Merge rule-based, vector memory, and LLM mappings, preferring higher confidence.
+        
+        Priority order:
+        1. Rule-based (highest confidence for exact matches)
+        2. Vector memory (semantic similarity from past runs)
+        3. LLM inference (intelligent but more expensive)
         
         Args:
             rule_based: Rule-based mapping results
             llm_result: LLM analysis results
+            vector_suggestions: Optional vector memory suggestions
             
         Returns:
             Merged list of column mappings
         """
+        vector_suggestions = vector_suggestions or {}
+
         # Create lookup from rule-based mappings
         rule_lookup = {m.source_column: m for m in rule_based}
         
@@ -494,10 +568,24 @@ Return JSON with format:
             
             rule_map = rule_lookup.get(source_col)
             llm_confidence = llm_map.get("confidence", 0)
-            
-            # If rule-based has higher confidence, use it
-            if rule_map and rule_map.confidence >= llm_confidence and rule_map.target_column != "UNMAPPED":
+            vector_sug = vector_suggestions.get(source_col)
+            vector_confidence = vector_sug.get("similarity", 0) if vector_sug else 0
+
+            # Pick the best source: rule > vector > LLM
+            if rule_map and rule_map.confidence >= llm_confidence and rule_map.confidence >= vector_confidence and rule_map.target_column != "UNMAPPED":
                 final_mappings.append(rule_map)
+            elif vector_sug and vector_confidence >= llm_confidence and vector_confidence >= 0.8:
+                # Use vector memory suggestion (proven from past runs)
+                final_mappings.append(ColumnMapping(
+                    source_column=source_col,
+                    target_column=vector_sug.get("target_column", "UNMAPPED"),
+                    confidence=vector_confidence,
+                    confidence_level=MappingConfidence.HIGH if vector_confidence >= 0.9 else MappingConfidence.MEDIUM,
+                    transformation=None,
+                    llm_reasoning=f"Vector memory match (similarity: {vector_confidence:.2%}, from past run)",
+                    is_auto_mapped=True,
+                    requires_review=False,
+                ))
             else:
                 # Use LLM mapping
                 conf_level_str = llm_map.get("confidence_level", "uncertain")

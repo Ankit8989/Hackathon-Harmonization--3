@@ -336,6 +336,350 @@ RESPOND IN STRICT JSON ONLY:
   "category_mapping": true,
   "default_numeric": "Replace with MEAN",
   "default_text": "Replace with 'Unknown'"
+}}""",
+
+        # =====================================================================
+        # NEW AI-POWERED CAPABILITIES
+        # =====================================================================
+
+        "ai_supervisor_decision": """You are a senior data pipeline supervisor with access to historical knowledge from previous harmonization runs.
+
+TASK: Make an intelligent go/no-go decision for the current pipeline stage.
+
+PIPELINE STAGE: {stage}
+CONFIDENCE SCORE: {confidence}
+
+AGENT RESULT SUMMARY:
+{agent_result_summary}
+
+KNOWLEDGE FROM PREVIOUS RUNS:
+{knowledge_context}
+
+HISTORICAL PATTERNS:
+- Datasets processed before: {datasets_seen}
+- Common issues seen: {common_issues}
+- Average quality scores: {avg_quality}
+
+CURRENT ISSUES:
+{current_issues}
+
+Based on your experience with similar datasets and the knowledge bag:
+1. Should we PROCEED, RETRY (with adjusted parameters), or ABORT?
+2. If similar datasets succeeded before, what made them succeed?
+3. What specific risks exist for THIS dataset based on patterns?
+4. What parameters should be adjusted if retrying?
+
+RESPOND IN STRICT JSON:
+{{
+    "decision": "proceed|retry|abort|request_review",
+    "reasoning": "detailed explanation referencing historical patterns and current state",
+    "confidence": 0.85,
+    "risk_level": "low|medium|high",
+    "similar_datasets": ["names of similar datasets from history"],
+    "retry_suggestions": {{
+        "agent": "agent to retry or null",
+        "parameter_adjustments": {{}},
+        "expected_improvement": "what retrying would fix"
+    }},
+    "conditions": ["conditions for proceeding"],
+    "recommendations": ["actionable recommendations"],
+    "knowledge_bag_update": "any new insight to store in knowledge bag for future runs"
+}}""",
+
+        "ai_reflect_on_run": """You are an AI data engineering expert reflecting on a completed data harmonization pipeline run.
+
+TASK: Analyze what happened during this run and extract learnings for future runs.
+
+PIPELINE SUMMARY:
+{pipeline_summary}
+
+STAGES COMPLETED:
+{stages_summary}
+
+QUALITY SCORES:
+- Structural validation confidence: {sv_confidence}
+- Data quality score: {dq_score}
+- Harmonization confidence: {harm_confidence}
+- Final pipeline confidence: {final_confidence}
+
+ISSUES ENCOUNTERED:
+{issues_encountered}
+
+TRANSFORMATIONS APPLIED:
+{transformations_applied}
+
+KNOWLEDGE BAG (what we knew before this run):
+{knowledge_before}
+
+Reflect on this run and provide:
+1. What went well and why
+2. What could be improved and how
+3. NEW PATTERNS to remember for future datasets
+4. Column mapping insights that should be saved
+5. Data quality patterns that are reusable
+6. Recommended updates to the knowledge bag
+
+RESPOND IN STRICT JSON:
+{{
+    "run_assessment": "excellent|good|acceptable|poor",
+    "what_went_well": ["list of positive outcomes with reasons"],
+    "what_could_improve": ["list of improvements with specific suggestions"],
+    "new_patterns_learned": [
+        {{
+            "pattern_type": "column_mapping|data_quality|transformation|schema",
+            "description": "what was learned",
+            "applicable_to": "what future datasets this applies to",
+            "confidence": 0.9
+        }}
+    ],
+    "knowledge_bag_updates": {{
+        "new_mappings_to_remember": [
+            {{"source": "col_name", "target": "canonical_name", "context": "when to use this mapping"}}
+        ],
+        "new_quality_rules": ["rules to add for future validation"],
+        "new_format_patterns": ["format patterns detected"],
+        "schema_evolution_notes": "how the schema is evolving across runs"
+    }},
+    "recommendations_for_next_run": ["ordered list of recommendations"],
+    "summary": "2-3 sentence summary of this reflection"
+}}""",
+
+        "ai_generate_master_schema": """You are a senior data architect. Given raw data statistics and optionally a knowledge bag from prior runs, generate a comprehensive master schema.
+
+RAW DATA STATISTICS (no raw rows, only aggregates):
+{data_stats}
+
+KNOWLEDGE FROM PREVIOUS RUNS (if any):
+{knowledge_context}
+
+EXISTING SCHEMA (if upgrading, otherwise empty):
+{existing_schema}
+
+TASK: Generate a complete master schema definition that:
+1. Defines canonical column names (snake_case, descriptive)
+2. Infers correct data types from value distributions
+3. Sets appropriate validation rules (min/max, patterns, required)
+4. Suggests aliases based on common naming variations
+5. Marks key columns and required fields
+6. Adds business rule constraints
+7. Uses knowledge bag patterns to improve accuracy
+
+RESPOND IN STRICT JSON:
+{{
+    "schema_name": "auto_generated_schema",
+    "version": "1.0.0",
+    "description": "AI-generated master schema based on data analysis",
+    "columns": [
+        {{
+            "name": "canonical_column_name",
+            "canonical_name": "canonical_column_name",
+            "data_type": "string|integer|float|categorical|datetime|boolean",
+            "is_required": true,
+            "is_key": false,
+            "description": "what this column represents",
+            "aliases": ["alternative_name_1", "alt_name_2"],
+            "validation_rules": {{
+                "min_value": null,
+                "max_value": null,
+                "pattern": null,
+                "allowed_values": null
+            }}
+        }}
+    ],
+    "business_rules": [
+        "rule 1: description",
+        "rule 2: description"
+    ],
+    "relationships": ["column_a relates to column_b: description"],
+    "ai_notes": "any additional insights about the schema"
+}}""",
+
+        "ai_generate_mapping_table": """You are a data standardization expert. Given raw data value distributions and knowledge from prior runs, generate comprehensive value mapping tables.
+
+RAW DATA STATISTICS (value distributions per column):
+{data_stats}
+
+KNOWLEDGE FROM PREVIOUS RUNS:
+{knowledge_context}
+
+EXISTING MAPPINGS (if upgrading):
+{existing_mappings}
+
+TASK: Generate value mapping tables that standardize:
+1. Categorical values (abbreviations → full names, case normalization)
+2. Region/country codes to standard names
+3. Scale labels (numeric ↔ descriptive)
+4. Date format variations
+5. Boolean representations (Y/N, 1/0, True/False → standard)
+6. Any other value standardization needed
+
+Use knowledge bag to prefer mappings that worked before.
+
+RESPOND IN STRICT JSON:
+{{
+    "mapping_tables": {{
+        "column_name": {{
+            "raw_value_1": "standardized_value_1",
+            "raw_value_2": "standardized_value_2"
+        }}
+    }},
+    "scale_definitions": {{
+        "column_name": {{
+            "source_range": [1, 5],
+            "target_range": [0, 100],
+            "labels": {{"1": "Very Low", "5": "Very High"}}
+        }}
+    }},
+    "date_formats_detected": {{
+        "column_name": "detected_format_string"
+    }},
+    "ai_notes": "insights about the mapping decisions"
+}}""",
+
+        "ai_generate_validation_rules": """You are a data quality expert. Given raw data statistics and knowledge from prior runs, generate comprehensive validation rules.
+
+RAW DATA STATISTICS:
+{data_stats}
+
+KNOWLEDGE FROM PREVIOUS RUNS:
+{knowledge_context}
+
+EXISTING RULES (if upgrading):
+{existing_rules}
+
+TASK: Generate validation rules that:
+1. Define acceptable ranges for numeric columns
+2. Specify required fields and their constraints
+3. Set up cross-column consistency checks
+4. Define format patterns for dates, IDs, codes
+5. Establish business rules based on data patterns
+6. Set threshold for missing value acceptability per column
+
+RESPOND IN STRICT JSON:
+{{
+    "validation_rules": [
+        {{
+            "rule_id": "unique_id",
+            "column": "column_name",
+            "rule_type": "range|pattern|required|uniqueness|cross_column|business_logic",
+            "description": "human readable description",
+            "parameters": {{
+                "min": null,
+                "max": null,
+                "pattern": null,
+                "allowed_values": null,
+                "related_column": null,
+                "max_missing_pct": 20.0
+            }},
+            "severity": "blocking|warning|info",
+            "auto_fix": true,
+            "fix_strategy": "description of how to fix violations"
+        }}
+    ],
+    "cross_column_rules": [
+        {{
+            "rule_id": "cross_1",
+            "columns": ["col_a", "col_b"],
+            "description": "relationship between columns",
+            "validation_logic": "col_a <= col_b"
+        }}
+    ],
+    "ai_notes": "additional validation insights"
+}}""",
+
+        "ai_synthesize_knowledge": """You are an AI memory system for a data harmonization pipeline. Your job is to synthesize the knowledge bag into an actionable context brief.
+
+FULL KNOWLEDGE BAG:
+{knowledge_bag}
+
+CURRENT TASK: {current_task}
+CURRENT DATA STATS (if available): {current_stats}
+
+TASK: Create a concise, actionable context brief that:
+1. Summarizes the most relevant past experiences for THIS task
+2. Highlights patterns that are likely to recur
+3. Lists proven column mappings with high confidence
+4. Notes known data quality pitfalls
+5. Suggests proactive actions based on history
+6. Identifies if the current dataset is similar to any past dataset
+
+RESPOND IN STRICT JSON:
+{{
+    "context_brief": "2-3 paragraph natural language summary for AI agents to use as context",
+    "relevant_mappings": [
+        {{"source": "col", "target": "canonical", "confidence": 0.95, "from_dataset": "name"}}
+    ],
+    "known_pitfalls": ["pitfall 1 with explanation", "pitfall 2"],
+    "recommended_strategies": ["strategy 1", "strategy 2"],
+    "similar_past_datasets": [
+        {{"name": "dataset_name", "similarity_reason": "why similar", "outcome": "what happened"}}
+    ],
+    "proactive_actions": ["action to take before processing"],
+    "confidence_in_brief": 0.85
+}}""",
+
+        "ai_narrate_data_profile": """You are a data storyteller. Given raw statistics about a dataset, create a compelling, clear natural language profile.
+
+DATASET STATISTICS:
+{data_stats}
+
+KNOWLEDGE CONTEXT (what we know from past runs):
+{knowledge_context}
+
+TASK: Write a natural language data profile that:
+1. Describes the dataset in plain English (what it appears to be about)
+2. Highlights key characteristics (size, completeness, data types)
+3. Points out notable patterns or anomalies
+4. Compares to historical datasets if similar ones exist
+5. Flags potential issues a human should know about
+6. Suggests what this data could be used for
+
+RESPOND IN STRICT JSON:
+{{
+    "narrative_profile": "3-5 paragraph natural language description of the dataset",
+    "key_characteristics": [
+        {{"aspect": "completeness", "finding": "description", "severity": "good|warning|critical"}}
+    ],
+    "data_story": "1-2 sentence summary suitable for a dashboard headline",
+    "anomaly_alerts": ["alert 1", "alert 2"],
+    "comparison_to_history": "how this dataset compares to past datasets (if applicable)",
+    "suggested_use_cases": ["use case 1", "use case 2"],
+    "confidence": 0.85
+}}""",
+
+        "ai_diagnose_failure": """You are a data pipeline debugger. A pipeline stage has failed or produced poor results. Diagnose the issue and suggest recovery.
+
+FAILED STAGE: {stage}
+ERROR DETAILS: {error_details}
+PIPELINE STATE AT FAILURE: {pipeline_state}
+
+DATA STATISTICS:
+{data_stats}
+
+KNOWLEDGE FROM PREVIOUS RUNS:
+{knowledge_context}
+
+TASK: Diagnose the failure and suggest recovery:
+1. What is the root cause?
+2. Has this happened before with similar data?
+3. Can it be auto-recovered? How?
+4. What parameters should be adjusted?
+5. Should we skip this stage and continue?
+
+RESPOND IN STRICT JSON:
+{{
+    "diagnosis": "root cause explanation",
+    "seen_before": true,
+    "similar_failures": ["past failure descriptions"],
+    "recovery_possible": true,
+    "recovery_strategy": {{
+        "action": "retry|skip|adjust_params|manual_review",
+        "parameter_changes": {{}},
+        "code_fix": "specific code to apply or null",
+        "expected_outcome": "what should happen after recovery"
+    }},
+    "preventive_measures": ["how to prevent this in future"],
+    "knowledge_bag_update": "insight to store for future"
 }}"""
     }
     
@@ -804,6 +1148,318 @@ RESPOND IN STRICT JSON ONLY:
         )
         return options, tokens
     
+    # =================================================================
+    # NEW AI-POWERED METHODS
+    # =================================================================
+
+    def ai_supervisor_decision(
+        self,
+        stage: str,
+        confidence: float,
+        agent_result_summary: Dict[str, Any],
+        knowledge_bag: Dict[str, Any],
+        current_issues: List[str],
+    ) -> Tuple[Dict[str, Any], int]:
+        """
+        AI-powered supervisor decision using knowledge bag context.
+        Replaces rule-based go/no-go with intelligent reasoning.
+        """
+        self.logger.info(f"AI supervisor decision for stage: {stage}")
+        kb = knowledge_bag or {}
+        datasets = kb.get("datasets") or {}
+        schema_diffs = kb.get("schema_diffs") or []
+
+        # Compute average quality from past runs stored in knowledge bag
+        past_qualities = []
+        for d in datasets.values():
+            q = d.get("quality_score")
+            if q is not None:
+                past_qualities.append(float(q))
+        avg_quality = f"{sum(past_qualities)/len(past_qualities):.1f}" if past_qualities else "No history"
+
+        # Common issues from schema diffs
+        all_missing = []
+        for diff in schema_diffs[-10:]:
+            all_missing.extend(diff.get("missing_in_source", []))
+        common_issues = list(set(all_missing))[:10] if all_missing else ["No common issues recorded"]
+
+        prompt = self.PROMPT_TEMPLATES["ai_supervisor_decision"].format(
+            stage=stage,
+            confidence=f"{confidence:.2%}",
+            agent_result_summary=json.dumps(agent_result_summary, indent=2, default=str),
+            knowledge_context=json.dumps({
+                "total_datasets_processed": len(datasets),
+                "learned_mappings_count": len(kb.get("learned_mappings") or []),
+                "format_fixes_count": len(kb.get("learned_format_fixes") or []),
+            }, indent=2),
+            datasets_seen=json.dumps(list(datasets.keys())[:10]),
+            common_issues=json.dumps(common_issues),
+            avg_quality=avg_quality,
+            current_issues=json.dumps(current_issues[:10]),
+        )
+        messages = [
+            {"role": "system", "content": "You are a senior data pipeline supervisor. Respond with valid JSON only."},
+            {"role": "user", "content": prompt},
+        ]
+        response, tokens = self.call_llm(messages, purpose="ai_supervisor_decision")
+        result = self._parse_json_response(response)
+        self.add_audit_entry(
+            action=f"AI supervisor decision for {stage}",
+            status=ProcessingStatus.COMPLETED,
+            confidence_score=result.get("confidence", confidence),
+            details=f"Decision: {result.get('decision', 'unknown')} | Risk: {result.get('risk_level', 'unknown')}",
+        )
+        return result, tokens
+
+    def ai_reflect_on_run(
+        self,
+        pipeline_summary: Dict[str, Any],
+        stages_summary: Dict[str, Any],
+        sv_confidence: float,
+        dq_score: float,
+        harm_confidence: float,
+        final_confidence: float,
+        issues_encountered: List[str],
+        transformations_applied: List[str],
+        knowledge_before: Dict[str, Any],
+    ) -> Tuple[Dict[str, Any], int]:
+        """
+        Post-run AI reflection that extracts learnings for the knowledge bag.
+        """
+        self.logger.info("Running AI post-run reflection")
+        prompt = self.PROMPT_TEMPLATES["ai_reflect_on_run"].format(
+            pipeline_summary=json.dumps(pipeline_summary, indent=2, default=str),
+            stages_summary=json.dumps(stages_summary, indent=2, default=str),
+            sv_confidence=f"{sv_confidence:.2%}",
+            dq_score=f"{dq_score:.1f}",
+            harm_confidence=f"{harm_confidence:.2%}",
+            final_confidence=f"{final_confidence:.2%}",
+            issues_encountered=json.dumps(issues_encountered[:20]),
+            transformations_applied=json.dumps(transformations_applied[:20]),
+            knowledge_before=json.dumps({
+                "datasets_count": len((knowledge_before or {}).get("datasets", {})),
+                "learned_mappings_count": len((knowledge_before or {}).get("learned_mappings", [])),
+                "format_fixes_count": len((knowledge_before or {}).get("learned_format_fixes", [])),
+            }, indent=2),
+        )
+        messages = [
+            {"role": "system", "content": "You are an AI reflection system. Analyze the pipeline run and provide structured insights. Respond with valid JSON only."},
+            {"role": "user", "content": prompt},
+        ]
+        response, tokens = self.call_llm(messages, purpose="ai_reflection")
+        result = self._parse_json_response(response)
+        self.add_audit_entry(
+            action="AI post-run reflection",
+            status=ProcessingStatus.COMPLETED,
+            confidence_score=0.9,
+            details=f"Assessment: {result.get('run_assessment', 'unknown')}",
+        )
+        return result, tokens
+
+    def ai_generate_master_schema(
+        self,
+        data_stats: Dict[str, Any],
+        knowledge_context: Dict[str, Any],
+        existing_schema: Optional[Dict[str, Any]] = None,
+    ) -> Tuple[Dict[str, Any], int]:
+        """
+        AI-driven master schema generation from raw data statistics and knowledge bag.
+        """
+        self.logger.info("AI generating master schema from data stats + knowledge bag")
+        prompt = self.PROMPT_TEMPLATES["ai_generate_master_schema"].format(
+            data_stats=json.dumps(data_stats, indent=2, default=str),
+            knowledge_context=json.dumps({
+                "datasets_seen": list((knowledge_context or {}).get("datasets", {}).keys())[:10],
+                "learned_mappings": (knowledge_context or {}).get("learned_mappings", [])[-20:],
+                "schema_diffs": (knowledge_context or {}).get("schema_diffs", [])[-5:],
+            }, indent=2, default=str),
+            existing_schema=json.dumps(existing_schema or {}, indent=2, default=str),
+        )
+        messages = [
+            {"role": "system", "content": "You are a senior data architect. Generate a comprehensive master schema. Respond with valid JSON only."},
+            {"role": "user", "content": prompt},
+        ]
+        response, tokens = self.call_llm(messages, purpose="ai_generate_master_schema")
+        result = self._parse_json_response(response)
+        self.add_audit_entry(
+            action="AI-generated master schema",
+            status=ProcessingStatus.COMPLETED,
+            confidence_score=0.85,
+            details=f"Generated schema with {len(result.get('columns', []))} columns",
+        )
+        return result, tokens
+
+    def ai_generate_mapping_table(
+        self,
+        data_stats: Dict[str, Any],
+        knowledge_context: Dict[str, Any],
+        existing_mappings: Optional[Dict[str, Any]] = None,
+    ) -> Tuple[Dict[str, Any], int]:
+        """
+        AI-driven mapping table generation from data + knowledge bag.
+        """
+        self.logger.info("AI generating mapping tables from data stats + knowledge bag")
+        prompt = self.PROMPT_TEMPLATES["ai_generate_mapping_table"].format(
+            data_stats=json.dumps(data_stats, indent=2, default=str),
+            knowledge_context=json.dumps({
+                "level_suggestions": (knowledge_context or {}).get("level_suggestions", [])[-20:],
+                "learned_mappings": (knowledge_context or {}).get("learned_mappings", [])[-20:],
+            }, indent=2, default=str),
+            existing_mappings=json.dumps(existing_mappings or {}, indent=2, default=str),
+        )
+        messages = [
+            {"role": "system", "content": "You are a data standardization expert. Generate mapping tables. Respond with valid JSON only."},
+            {"role": "user", "content": prompt},
+        ]
+        response, tokens = self.call_llm(messages, purpose="ai_generate_mapping_table")
+        result = self._parse_json_response(response)
+        self.add_audit_entry(
+            action="AI-generated mapping tables",
+            status=ProcessingStatus.COMPLETED,
+            confidence_score=0.85,
+        )
+        return result, tokens
+
+    def ai_generate_validation_rules(
+        self,
+        data_stats: Dict[str, Any],
+        knowledge_context: Dict[str, Any],
+        existing_rules: Optional[List[Dict[str, Any]]] = None,
+    ) -> Tuple[Dict[str, Any], int]:
+        """
+        AI-driven validation rule generation from data + knowledge bag.
+        """
+        self.logger.info("AI generating validation rules from data stats + knowledge bag")
+        prompt = self.PROMPT_TEMPLATES["ai_generate_validation_rules"].format(
+            data_stats=json.dumps(data_stats, indent=2, default=str),
+            knowledge_context=json.dumps({
+                "schema_diffs": (knowledge_context or {}).get("schema_diffs", [])[-5:],
+                "imputation_overrides": (knowledge_context or {}).get("imputation_overrides", [])[-10:],
+            }, indent=2, default=str),
+            existing_rules=json.dumps(existing_rules or [], indent=2, default=str),
+        )
+        messages = [
+            {"role": "system", "content": "You are a data quality expert. Generate validation rules. Respond with valid JSON only."},
+            {"role": "user", "content": prompt},
+        ]
+        response, tokens = self.call_llm(messages, purpose="ai_generate_validation_rules")
+        result = self._parse_json_response(response)
+        self.add_audit_entry(
+            action="AI-generated validation rules",
+            status=ProcessingStatus.COMPLETED,
+            confidence_score=0.85,
+            details=f"Generated {len(result.get('validation_rules', []))} rules",
+        )
+        return result, tokens
+
+    def ai_synthesize_knowledge(
+        self,
+        knowledge_bag: Dict[str, Any],
+        current_task: str = "data harmonization",
+        current_stats: Optional[Dict[str, Any]] = None,
+    ) -> Tuple[Dict[str, Any], int]:
+        """
+        Synthesize the knowledge bag into an actionable context brief.
+        Called before pipeline runs to give agents relevant context.
+        """
+        self.logger.info("AI synthesizing knowledge bag into context brief")
+        # Compact the knowledge bag to fit in context window
+        kb = knowledge_bag or {}
+        compact_kb = {
+            "version": kb.get("version", "1.0"),
+            "datasets": {k: {"columns": v.get("columns", [])[:10], "last_seen": v.get("last_seen")}
+                        for k, v in list((kb.get("datasets") or {}).items())[:5]},
+            "learned_mappings_recent": (kb.get("learned_mappings") or [])[-15:],
+            "schema_diffs_recent": (kb.get("schema_diffs") or [])[-5:],
+            "imputation_overrides": (kb.get("imputation_overrides") or [])[-10:],
+            "learned_format_fixes": (kb.get("learned_format_fixes") or [])[-10:],
+            "ai_insights": (kb.get("ai_insights") or [])[-5:],
+        }
+        prompt = self.PROMPT_TEMPLATES["ai_synthesize_knowledge"].format(
+            knowledge_bag=json.dumps(compact_kb, indent=2, default=str),
+            current_task=current_task,
+            current_stats=json.dumps(current_stats or {}, indent=2, default=str),
+        )
+        messages = [
+            {"role": "system", "content": "You are an AI memory system. Synthesize knowledge into actionable context. Respond with valid JSON only."},
+            {"role": "user", "content": prompt},
+        ]
+        response, tokens = self.call_llm(messages, purpose="ai_synthesize_knowledge")
+        result = self._parse_json_response(response)
+        self.add_audit_entry(
+            action="AI knowledge synthesis",
+            status=ProcessingStatus.COMPLETED,
+            confidence_score=result.get("confidence_in_brief", 0.85),
+        )
+        return result, tokens
+
+    def ai_narrate_data_profile(
+        self,
+        data_stats: Dict[str, Any],
+        knowledge_context: Optional[Dict[str, Any]] = None,
+    ) -> Tuple[Dict[str, Any], int]:
+        """
+        Generate a natural language data profile narrative.
+        """
+        self.logger.info("AI generating data profile narrative")
+        kb = knowledge_context or {}
+        prompt = self.PROMPT_TEMPLATES["ai_narrate_data_profile"].format(
+            data_stats=json.dumps(data_stats, indent=2, default=str),
+            knowledge_context=json.dumps({
+                "datasets_seen": list((kb.get("datasets") or {}).keys())[:5],
+                "total_runs": len((kb.get("datasets") or {})),
+            }, indent=2, default=str),
+        )
+        messages = [
+            {"role": "system", "content": "You are a data storyteller. Create compelling, clear data profiles. Respond with valid JSON only."},
+            {"role": "user", "content": prompt},
+        ]
+        response, tokens = self.call_llm(messages, purpose="ai_narrate_data_profile")
+        result = self._parse_json_response(response)
+        self.add_audit_entry(
+            action="AI data profile narrative",
+            status=ProcessingStatus.COMPLETED,
+            confidence_score=result.get("confidence", 0.85),
+        )
+        return result, tokens
+
+    def ai_diagnose_failure(
+        self,
+        stage: str,
+        error_details: str,
+        pipeline_state: Dict[str, Any],
+        data_stats: Dict[str, Any],
+        knowledge_context: Optional[Dict[str, Any]] = None,
+    ) -> Tuple[Dict[str, Any], int]:
+        """
+        AI-powered failure diagnosis and recovery suggestion.
+        """
+        self.logger.info(f"AI diagnosing failure at stage: {stage}")
+        kb = knowledge_context or {}
+        prompt = self.PROMPT_TEMPLATES["ai_diagnose_failure"].format(
+            stage=stage,
+            error_details=str(error_details)[:2000],
+            pipeline_state=json.dumps(pipeline_state, indent=2, default=str),
+            data_stats=json.dumps(data_stats, indent=2, default=str),
+            knowledge_context=json.dumps({
+                "datasets_processed": len(kb.get("datasets") or {}),
+                "schema_diffs": (kb.get("schema_diffs") or [])[-3:],
+            }, indent=2, default=str),
+        )
+        messages = [
+            {"role": "system", "content": "You are a data pipeline debugger. Diagnose failures and suggest recovery. Respond with valid JSON only."},
+            {"role": "user", "content": prompt},
+        ]
+        response, tokens = self.call_llm(messages, purpose="ai_diagnose_failure")
+        result = self._parse_json_response(response)
+        self.add_audit_entry(
+            action=f"AI failure diagnosis for {stage}",
+            status=ProcessingStatus.COMPLETED,
+            confidence_score=0.80,
+            details=f"Recovery possible: {result.get('recovery_possible', False)}",
+        )
+        return result, tokens
+
     def _parse_json_response(self, response: str) -> Dict[str, Any]:
         """
         Parse JSON from LLM response, handling common issues.

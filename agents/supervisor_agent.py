@@ -31,6 +31,7 @@ from models.schemas import (
     SupervisorDecision
 )
 from utils.file_handlers import FileHandler, MetadataHandler
+from utils.knowledge_bag import load_knowledge_bag, save_knowledge_bag
 from utils.report_generator import ReportGenerator
 from utils.logger import log_pipeline_start, log_pipeline_end, log_agent_summary
 
@@ -118,6 +119,7 @@ RESPOND IN STRICT JSON FORMAT:
         self.pipeline_id = str(uuid.uuid4())[:8]
         self.decisions: List[SupervisorDecision] = []
         self.pipeline_audit: List[AuditEntry] = []
+        self.knowledge_context: Dict[str, Any] = {}  # AI-synthesized context brief
     
     def get_prompt_template(self) -> str:
         """Get the agent's prompt template"""
@@ -158,6 +160,10 @@ RESPOND IN STRICT JSON FORMAT:
         )
         
         try:
+            # Step 0: AI Knowledge Synthesis — build context from past runs
+            self._log_step("AI Knowledge Synthesis")
+            self.knowledge_context = self._synthesize_knowledge_context()
+
             # Step 1: Load input data
             self._log_step("Loading input data")
             df, metadata = self._load_input_data(input_file)
@@ -241,6 +247,10 @@ RESPOND IN STRICT JSON FORMAT:
             )
             pipeline_result.reports_generated = reports
             
+            # Step 7: AI Reflection — learn from this run
+            self._log_step("Running AI Post-Run Reflection")
+            self._run_ai_reflection(sv_result, dq_result, harm_result, final_decision)
+
             # Calculate final metrics
             pipeline_result.output_file = str(output_path)
             pipeline_result.supervisor_decisions = self.decisions
@@ -308,19 +318,29 @@ RESPOND IN STRICT JSON FORMAT:
             pipeline_result.success = False
             pipeline_result.end_time = datetime.now()
             
+            # AI-powered failure diagnosis
+            diagnosis = self._ai_diagnose_failure(str(e), pipeline_result)
+            
             self._add_pipeline_audit(
                 f"Pipeline failed: {str(e)}",
-                ProcessingStatus.FAILED
+                ProcessingStatus.FAILED,
+                details=f"AI diagnosis: {diagnosis.get('diagnosis', 'unavailable')}" if diagnosis else None
             )
             
             self.end_execution(False)
             log_pipeline_end(False, 0)
             
+            errors = [str(e)]
+            if diagnosis:
+                errors.append(f"AI Diagnosis: {diagnosis.get('diagnosis', '')}")
+                if diagnosis.get("recovery_strategy"):
+                    errors.append(f"Recovery suggestion: {diagnosis['recovery_strategy'].get('expected_outcome', '')}")
+            
             return self.create_response(
                 success=False,
                 confidence_score=0.0,
                 result=pipeline_result.model_dump(),
-                errors=[str(e)]
+                errors=errors
             )
 
     def _log_step(self, step_name: str):
@@ -544,42 +564,100 @@ RESPOND IN STRICT JSON FORMAT:
         context: Dict[str, Any]
     ) -> SupervisorDecision:
         """
-        Make decision using RULE-BASED LOGIC instead of LLM.
-        Saves ~8000 tokens per decision!
+        AI-powered decision making using LLM + knowledge bag context.
+        The LLM considers historical patterns, similar datasets, and learned
+        insights to make intelligent go/no-go decisions.
         """
-        # OPTIMIZATION: Rule-based decision making (no LLM needed)
         confidence = agent_result.confidence_score
         has_errors = len(agent_result.errors) > 0
-        
-        # Decision rules (hardcoded)
-        if confidence >= 0.8:
-            decision_type = "proceed"
-            reasoning = f"{stage} completed with high confidence ({confidence:.1%})"
-        elif confidence >= 0.5:
-            decision_type = "proceed"
-            reasoning = f"{stage} completed with moderate confidence ({confidence:.1%}), proceeding with caution"
-        elif confidence >= 0.3:
-            decision_type = "proceed"
-            reasoning = f"{stage} has low confidence ({confidence:.1%}), but continuing for demo purposes"
-        else:
-            decision_type = "proceed"  # Still proceed for demo
-            reasoning = f"{stage} has very low confidence ({confidence:.1%}), review recommended"
-        
-        # Add warning about errors if any
-        if has_errors:
-            reasoning += f". {len(agent_result.errors)} issues detected."
-        
-        self.logger.info(f"Decision for {stage}: {decision_type} (NO LLM - rule-based)")
-        
-        return SupervisorDecision(
-            decision_id=f"{self.pipeline_id}_{stage}",
-            decision_type=decision_type,
-            reasoning=reasoning,
-            confidence_score=confidence,
-            affected_agent=stage if has_errors else None,
-            conditions=agent_result.errors[:5] if has_errors else [],
-            timestamp=datetime.now()
-        )
+
+        # Load knowledge bag for historical context
+        knowledge_bag_path = METADATA_DIR / "knowledge_bag.yaml"
+        knowledge_bag = load_knowledge_bag(knowledge_bag_path)
+
+        # Build agent result summary for LLM
+        agent_summary = {
+            "success": agent_result.success,
+            "confidence": confidence,
+            "error_count": len(agent_result.errors),
+            "errors_sample": agent_result.errors[:5],
+            "warnings_sample": agent_result.warnings[:5],
+        }
+        if agent_result.result:
+            if isinstance(agent_result.result, dict):
+                agent_summary["quality_score"] = agent_result.result.get("overall_quality_score")
+                agent_summary["total_issues"] = agent_result.result.get("total_issues")
+            elif hasattr(agent_result.result, "model_dump"):
+                dumped = agent_result.result.model_dump()
+                agent_summary["quality_score"] = dumped.get("overall_quality_score")
+                agent_summary["total_issues"] = dumped.get("total_issues")
+
+        try:
+            ai_decision, tokens = self.llm_agent.ai_supervisor_decision(
+                stage=stage,
+                confidence=confidence,
+                agent_result_summary=agent_summary,
+                knowledge_bag=knowledge_bag,
+                current_issues=agent_result.errors[:10],
+            )
+
+            decision_type = ai_decision.get("decision", "proceed")
+            reasoning = ai_decision.get("reasoning", f"{stage} evaluated by AI supervisor")
+            risk_level = ai_decision.get("risk_level", "medium")
+            conditions = ai_decision.get("conditions", [])
+            recommendations = ai_decision.get("recommendations", [])
+
+            # Store AI insight in knowledge bag for future runs
+            kb_update = ai_decision.get("knowledge_bag_update")
+            if kb_update:
+                knowledge_bag.setdefault("ai_insights", [])
+                knowledge_bag["ai_insights"].append({
+                    "stage": stage,
+                    "insight": kb_update,
+                    "timestamp": datetime.now().isoformat(),
+                })
+                save_knowledge_bag(knowledge_bag_path, knowledge_bag)
+
+            self.logger.info(
+                f"AI decision for {stage}: {decision_type} "
+                f"(risk={risk_level}, confidence={ai_decision.get('confidence', confidence):.2%})"
+            )
+
+            return SupervisorDecision(
+                decision_id=f"{self.pipeline_id}_{stage}",
+                decision_type=decision_type,
+                reasoning=f"[AI-POWERED] {reasoning}",
+                confidence_score=ai_decision.get("confidence", confidence),
+                affected_agent=ai_decision.get("retry_suggestions", {}).get("agent") if decision_type == "retry" else None,
+                conditions=(conditions + recommendations)[:10],
+                timestamp=datetime.now()
+            )
+
+        except Exception as e:
+            # Fallback to rule-based if LLM fails
+            self.logger.warning(f"AI supervisor decision failed ({e}), falling back to rule-based")
+            if confidence >= 0.5:
+                decision_type = "proceed"
+                reasoning = f"{stage} completed with confidence {confidence:.1%} (rule-based fallback)"
+            elif confidence >= 0.3:
+                decision_type = "proceed"
+                reasoning = f"{stage} has low confidence {confidence:.1%}, proceeding with caution (rule-based fallback)"
+            else:
+                decision_type = "request_review"
+                reasoning = f"{stage} has very low confidence {confidence:.1%}, review recommended (rule-based fallback)"
+
+            if has_errors:
+                reasoning += f". {len(agent_result.errors)} issues detected."
+
+            return SupervisorDecision(
+                decision_id=f"{self.pipeline_id}_{stage}",
+                decision_type=decision_type,
+                reasoning=reasoning,
+                confidence_score=confidence,
+                affected_agent=stage if has_errors else None,
+                conditions=agent_result.errors[:5] if has_errors else [],
+                timestamp=datetime.now()
+            )
     
     def _make_final_decision(
         self,
@@ -664,6 +742,227 @@ RESPOND IN STRICT JSON FORMAT:
         
         return reports
     
+    def _ai_diagnose_failure(
+        self,
+        error: str,
+        pipeline_result: PipelineResult,
+    ) -> Optional[Dict[str, Any]]:
+        """
+        Use AI to diagnose a pipeline failure and suggest recovery.
+        Non-blocking: if the AI call fails, returns None.
+        """
+        try:
+            knowledge_bag_path = METADATA_DIR / "knowledge_bag.yaml"
+            knowledge_bag = load_knowledge_bag(knowledge_bag_path)
+
+            # Determine which stage failed based on what's populated
+            stage = "unknown"
+            if pipeline_result.harmonization is None and pipeline_result.data_quality is not None:
+                stage = "harmonization"
+            elif pipeline_result.data_quality is None and pipeline_result.structural_validation is not None:
+                stage = "data_quality"
+            elif pipeline_result.structural_validation is None:
+                stage = "structural_validation"
+
+            pipeline_state = {
+                "pipeline_id": pipeline_result.pipeline_id,
+                "stages_completed": {
+                    "structural_validation": pipeline_result.structural_validation is not None,
+                    "data_quality": pipeline_result.data_quality is not None,
+                    "harmonization": pipeline_result.harmonization is not None,
+                },
+            }
+
+            diagnosis, tokens = self.llm_agent.ai_diagnose_failure(
+                stage=stage,
+                error_details=error,
+                pipeline_state=pipeline_state,
+                data_stats={"input_file": pipeline_result.input_file},
+                knowledge_context=knowledge_bag,
+            )
+
+            # Store insight in knowledge bag
+            if diagnosis.get("knowledge_bag_update"):
+                knowledge_bag.setdefault("ai_insights", [])
+                knowledge_bag["ai_insights"].append({
+                    "type": "failure_diagnosis",
+                    "stage": stage,
+                    "insight": diagnosis["knowledge_bag_update"],
+                    "timestamp": datetime.now().isoformat(),
+                })
+                save_knowledge_bag(knowledge_bag_path, knowledge_bag)
+
+            self.logger.info(
+                f"AI diagnosis: {diagnosis.get('diagnosis', 'N/A')} | "
+                f"Recovery possible: {diagnosis.get('recovery_possible', False)}"
+            )
+            return diagnosis
+
+        except Exception as diag_error:
+            self.logger.warning(f"AI failure diagnosis itself failed: {diag_error}")
+            return None
+
+    def _synthesize_knowledge_context(self) -> Dict[str, Any]:
+        """
+        Pre-pipeline step: Use AI to synthesize the knowledge bag into
+        an actionable context brief that all downstream agents can use.
+        """
+        knowledge_bag_path = METADATA_DIR / "knowledge_bag.yaml"
+        knowledge_bag = load_knowledge_bag(knowledge_bag_path)
+
+        # If knowledge bag is empty/minimal, return a basic context
+        datasets = knowledge_bag.get("datasets") or {}
+        if not datasets and not knowledge_bag.get("learned_mappings"):
+            self.logger.info("Knowledge bag is empty — first run, skipping AI synthesis")
+            self._add_pipeline_audit(
+                "Knowledge synthesis skipped (first run)",
+                ProcessingStatus.COMPLETED,
+                details="No prior history to synthesize"
+            )
+            return {"context_brief": "First run — no prior knowledge available.", "is_first_run": True}
+
+        try:
+            context, tokens = self.llm_agent.ai_synthesize_knowledge(
+                knowledge_bag=knowledge_bag,
+                current_task="full pipeline harmonization",
+            )
+            self._add_pipeline_audit(
+                "AI knowledge synthesis completed",
+                ProcessingStatus.COMPLETED,
+                confidence=context.get("confidence_in_brief", 0.85),
+                details=f"Identified {len(context.get('relevant_mappings', []))} relevant mappings, "
+                        f"{len(context.get('known_pitfalls', []))} known pitfalls"
+            )
+            return context
+        except Exception as e:
+            self.logger.warning(f"AI knowledge synthesis failed: {e}")
+            self._add_pipeline_audit(
+                f"AI knowledge synthesis failed: {e}",
+                ProcessingStatus.COMPLETED,
+                details="Proceeding without synthesized context"
+            )
+            return {"context_brief": "Knowledge synthesis unavailable.", "is_first_run": False}
+
+    def _run_ai_reflection(
+        self,
+        sv_result: AgentResponse,
+        dq_result: AgentResponse,
+        harm_result: AgentResponse,
+        final_decision: SupervisorDecision,
+    ) -> None:
+        """
+        Post-pipeline AI reflection: analyze what happened and update
+        the knowledge bag with new learnings and insights.
+        """
+        knowledge_bag_path = METADATA_DIR / "knowledge_bag.yaml"
+        knowledge_bag = load_knowledge_bag(knowledge_bag_path)
+
+        # Collect pipeline summary
+        pipeline_summary = {
+            "pipeline_id": self.pipeline_id,
+            "total_decisions": len(self.decisions),
+            "final_decision": final_decision.decision_type,
+            "overall_success": sv_result.success and dq_result.success and harm_result.success,
+        }
+        stages_summary = {
+            "structural_validation": {
+                "success": sv_result.success,
+                "confidence": sv_result.confidence_score,
+                "errors": len(sv_result.errors),
+            },
+            "data_quality": {
+                "success": dq_result.success,
+                "confidence": dq_result.confidence_score,
+                "quality_score": _safe_get(dq_result.result, "overall_quality_score", 0),
+            },
+            "harmonization": {
+                "success": harm_result.success,
+                "confidence": harm_result.confidence_score,
+                "errors": len(harm_result.errors),
+            },
+        }
+
+        # Collect all issues and transformations
+        all_issues = sv_result.errors + dq_result.errors + harm_result.errors
+        all_warnings = sv_result.warnings + dq_result.warnings + harm_result.warnings
+        transformations = []
+        harm_data = harm_result.result if isinstance(harm_result.result, dict) else (
+            harm_result.result.model_dump() if hasattr(harm_result.result, "model_dump") else {}
+        )
+        for t in (harm_data.get("transformation_summaries") or [])[:20]:
+            if isinstance(t, dict):
+                transformations.append(t.get("description", str(t)))
+            else:
+                transformations.append(str(t))
+
+        try:
+            reflection, tokens = self.llm_agent.ai_reflect_on_run(
+                pipeline_summary=pipeline_summary,
+                stages_summary=stages_summary,
+                sv_confidence=sv_result.confidence_score,
+                dq_score=float(_safe_get(dq_result.result, "overall_quality_score", 0)),
+                harm_confidence=harm_result.confidence_score,
+                final_confidence=final_decision.confidence_score,
+                issues_encountered=all_issues[:15] + all_warnings[:5],
+                transformations_applied=transformations,
+                knowledge_before=knowledge_bag,
+            )
+
+            # Update knowledge bag with AI reflection insights
+            knowledge_bag.setdefault("ai_insights", [])
+            knowledge_bag["ai_insights"].append({
+                "pipeline_id": self.pipeline_id,
+                "timestamp": datetime.now().isoformat(),
+                "assessment": reflection.get("run_assessment", "unknown"),
+                "summary": reflection.get("summary", ""),
+                "what_went_well": reflection.get("what_went_well", []),
+                "what_could_improve": reflection.get("what_could_improve", []),
+                "new_patterns": reflection.get("new_patterns_learned", []),
+            })
+
+            # Store any new recommended mappings
+            kb_updates = reflection.get("knowledge_bag_updates") or {}
+            new_mappings = kb_updates.get("new_mappings_to_remember") or []
+            if new_mappings:
+                knowledge_bag.setdefault("learned_mappings", [])
+                for m in new_mappings:
+                    knowledge_bag["learned_mappings"].append({
+                        "source_column": m.get("source"),
+                        "target_column": m.get("target"),
+                        "confidence": m.get("confidence", 0.8),
+                        "context": m.get("context", ""),
+                        "from_reflection": True,
+                        "timestamp": datetime.now().isoformat(),
+                    })
+
+            # Store new quality rules
+            new_rules = kb_updates.get("new_quality_rules") or []
+            if new_rules:
+                knowledge_bag.setdefault("ai_quality_rules", [])
+                knowledge_bag["ai_quality_rules"].extend(new_rules)
+
+            save_knowledge_bag(knowledge_bag_path, knowledge_bag)
+
+            self._add_pipeline_audit(
+                "AI post-run reflection completed",
+                ProcessingStatus.COMPLETED,
+                confidence=0.9,
+                details=f"Assessment: {reflection.get('run_assessment', 'unknown')} | "
+                        f"New patterns: {len(reflection.get('new_patterns_learned', []))}"
+            )
+            self.logger.info(
+                f"AI Reflection: {reflection.get('run_assessment', 'unknown')} — "
+                f"{reflection.get('summary', 'No summary')}"
+            )
+
+        except Exception as e:
+            self.logger.warning(f"AI reflection failed (non-blocking): {e}")
+            self._add_pipeline_audit(
+                f"AI reflection failed: {e}",
+                ProcessingStatus.COMPLETED,
+                details="Non-blocking: pipeline results are unaffected"
+            )
+
     def run_quick_validation(
         self,
         input_file: str

@@ -1,19 +1,19 @@
 age: &id001
   18-24: 18-24
   '18_24': 18-24
-  18 to 24: 18 to 24
+  18 to 24: 18-24
   18-25: 18-24
   25-34: 25-34
   '25_34': 25-34
-  25 to 34: 25 to 34
+  25 to 34: 25-34
   35-44: 35-44
   '35_44': 35-44
-  35 to 44: 35 to 44
+  35 to 44: 35-44
   45-54: 45-54
   '45_54': 45-54
-  45 to 54: 45 to 54
+  45 to 54: 45-54
   55+: 55+
-  55 plus: 55 plus
+  55 plus: 55+
   56-65: 55+
   65+: 55+
   under 18: <18
@@ -50,15 +50,6 @@ market: &id002
   INDIA: India
   CN: China
   CHINA: China
-  France: France
-  Netherlands: Netherlands
-  Australia: Australia
-  India: India
-  Spain: Spain
-  Japan: Japan
-  Brazil: Brazil
-  Belgium: Belgium
-  Canada: Canada
 country: *id002
 survey_date:
   '2024-06-01': '2024-06-01'
@@ -89,3 +80,8 @@ channel:
   Mobile: Mobile
   Retail: Retail
   Social: Social
+column_mappings:
+  historical_to_master: {}
+  current_to_master: {}
+  incremental_to_master: {}
+  historical_to_current: {}
